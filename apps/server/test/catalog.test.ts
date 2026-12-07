@@ -234,6 +234,16 @@ describe("searching the catalog from the PWA", () => {
     expect(bridge.calls).toHaveLength(2);
   });
 
+  it("says what is wrong with Naka in a 503, never a 502 that Cloudflare would replace with its own page", async () => {
+    const { app, signedIn } = setup({ "browse/search?q=dune": { status: 401, body: "" } });
+    const { cookie } = await signedIn();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const response = await app.request(`${CATALOG_API.search}?q=dune`, { headers: { cookie } });
+    warn.mockRestore();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: expect.stringMatching(/NAKA_TOKEN/) });
+  });
+
   it("asks for two letters at least", async () => {
     const { app, signedIn } = setup();
     const { cookie } = await signedIn();

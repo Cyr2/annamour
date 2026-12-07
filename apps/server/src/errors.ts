@@ -3,7 +3,8 @@
  * so it is in French and says what to do next.
  */
 export class UserFacingError extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409 | 410 | 422 | 429 | 502 | 503;
+  /** Never 502 or 504: Cloudflare replaces those with its own page, and the person never reads our message. */
+  readonly status: 400 | 401 | 403 | 404 | 409 | 410 | 422 | 429 | 503;
 
   constructor(message: string, status: UserFacingError["status"]) {
     super(message);
@@ -98,13 +99,13 @@ export class CatalogUnavailableError extends UserFacingError {
 
 export class CatalogUnreachableError extends UserFacingError {
   constructor() {
-    super("Naka ne répond pas. Réessaie dans un instant, ou colle le lien de la vidéo.", 502);
+    super("Naka ne répond pas. Réessaie dans un instant, ou colle le lien de la vidéo.", 503);
   }
 }
 
 export class CatalogAccountError extends UserFacingError {
   constructor() {
-    super("Le compte Naka du serveur est déconnecté : mets à jour NAKA_TOKEN dans Coolify.", 502);
+    super("Le compte Naka du serveur est déconnecté : mets à jour NAKA_TOKEN dans Coolify.", 503);
   }
 }
 
@@ -112,7 +113,7 @@ export class CatalogCaptchaError extends UserFacingError {
   constructor() {
     super(
       "Naka demande en ce moment une vérification anti-robot pour lancer une vidéo. Colle le lien de la vidéo à la place.",
-      502,
+      503,
     );
   }
 }
