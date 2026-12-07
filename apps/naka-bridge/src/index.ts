@@ -4,6 +4,7 @@ import { handleBridgeRequest } from "./bridge.ts";
 import { CallBudget } from "./budget.ts";
 import { MediaGate } from "./media-gate.ts";
 import { NakaPage } from "./naka-page.ts";
+import { NakaSession } from "./naka-session.ts";
 
 /*
  * naka-bridge: lets the Annamour server search Naka and get a title's video
@@ -22,7 +23,23 @@ function required(name: string): string {
   return value;
 }
 
-const naka = new NakaPage({ token: required("NAKA_TOKEN"), profileId: required("NAKA_PROFILE") });
+function optional(name: string): string | undefined {
+  return process.env[name]?.trim() || undefined;
+}
+
+const email = optional("NAKA_EMAIL");
+const password = optional("NAKA_PASSWORD");
+const credentials = email && password ? { email, password } : undefined;
+const page = new NakaPage();
+const naka = new NakaSession({
+  http: page,
+  // Without the account's email and password, a pasted token and its profile are the only way in.
+  token: credentials ? optional("NAKA_TOKEN") : required("NAKA_TOKEN"),
+  profileId: credentials ? optional("NAKA_PROFILE") : required("NAKA_PROFILE"),
+  credentials,
+  now: Date.now,
+});
+void naka.connect();
 const deps = {
   secret: required("BRIDGE_SECRET"),
   naka,
@@ -48,7 +65,7 @@ server.listen(port, "0.0.0.0", () => console.info(`naka-bridge on :${port}`));
 
 function shutdown(): void {
   server.close();
-  void naka.close().finally(() => process.exit(0));
+  void page.close().finally(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 }
 process.on("SIGTERM", shutdown);

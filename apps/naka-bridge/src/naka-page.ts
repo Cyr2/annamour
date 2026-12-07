@@ -1,16 +1,12 @@
 import { type BrowserContext, chromium, type Page } from "playwright";
-import type { NakaAnswer, NakaCaller } from "./bridge.ts";
+import type { NakaAnswer } from "./bridge.ts";
+import type { NakaHttp, NakaRequest } from "./naka-session.ts";
 
 const NAKA_ORIGIN = "https://naka.cx";
 const CHALLENGE_TITLE = /just a moment|un instant/i;
 const CHALLENGE_WAIT_MS = 45_000;
 /** Kept between calls (and restarts, if on a volume) so Cloudflare's clearance cookie is reused. */
 const PROFILE_DIR = process.env.BROWSER_PROFILE_DIR ?? "/tmp/naka-profile";
-
-export interface NakaAccount {
-  token: string;
-  profileId: string;
-}
 
 interface PageAnswer extends NakaAnswer {
   challenged: boolean;
@@ -28,23 +24,18 @@ const CHALLENGE_FAILED: NakaAnswer = {
  * cookies and fingerprint of the visit. Run under Xvfb. Naka's team allowed
  * getting past their anti-bot as long as their site never suffers from it.
  */
-export class NakaPage implements NakaCaller {
-  private readonly account: NakaAccount;
+export class NakaPage implements NakaHttp {
   private context: BrowserContext | null = null;
   private page: Page | null = null;
 
-  constructor(account: NakaAccount) {
-    this.account = account;
-  }
-
-  async call(apiPath: string): Promise<NakaAnswer> {
+  async request(apiPath: string, init: NakaRequest): Promise<NakaAnswer> {
     try {
-      return await this.callOnce(apiPath);
+      return await this.requestOnce(apiPath, init);
     } catch (cause) {
       // A crashed or closed browser: start over once with a fresh one.
       console.warn("Naka page lost, reopening", cause);
       await this.close();
-      return this.callOnce(apiPath);
+      return this.requestOnce(apiPath, init);
     }
   }
 
@@ -77,14 +68,14 @@ export class NakaPage implements NakaCaller {
     await context?.close().catch(() => undefined);
   }
 
-  private async callOnce(apiPath: string): Promise<NakaAnswer> {
+  private async requestOnce(apiPath: string, init: NakaRequest): Promise<NakaAnswer> {
     const page = await this.openPage();
-    const answer = await this.fetchIn(page, apiPath);
+    const answer = await this.fetchIn(page, apiPath, init);
     if (!answer.challenged) return answer;
     // Cloudflare wants a fresh check: visiting the site lets the browser pass it and renews the clearance.
     console.info("Cloudflare challenge on the API, visiting naka.cx again");
     await this.visit(page);
-    const retried = await this.fetchIn(page, apiPath);
+    const retried = await this.fetchIn(page, apiPath, init);
     return retried.challenged ? CHALLENGE_FAILED : retried;
   }
 
@@ -117,19 +108,31 @@ export class NakaPage implements NakaCaller {
     console.info(`Naka page ready: ${await page.title()}`);
   }
 
-  private fetchIn(page: Page, apiPath: string): Promise<PageAnswer> {
+  private fetchIn(
+    page: Page,
+    apiPath: string,
+    { method = "GET", body, token, profileId }: NakaRequest,
+  ): Promise<PageAnswer> {
     return page.evaluate(
-      async ({ url, token, profileId }) => {
-        const response = await fetch(url, {
-          headers: { accept: "application/json", authorization: `Bearer ${token}`, "x-profile-id": profileId },
-        });
+      async ({ url, method, json, token, profileId }) => {
+        const headers: Record<string, string> = { accept: "application/json" };
+        if (token) headers.authorization = `Bearer ${token}`;
+        if (profileId) headers["x-profile-id"] = profileId;
+        if (json !== undefined) headers["content-type"] = "application/json";
+        const response = await fetch(url, { method, headers, body: json });
         return {
           status: response.status,
           body: await response.text(),
           challenged: response.headers.get("cf-mitigated") === "challenge",
         };
       },
-      { url: `/api/v1/${apiPath}`, ...this.account },
+      {
+        url: `/api/v1/${apiPath}`,
+        method,
+        json: body === undefined ? undefined : JSON.stringify(body),
+        token,
+        profileId,
+      },
     );
   }
 }
