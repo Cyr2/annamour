@@ -72,5 +72,9 @@ Le conteneur expose `/api/health` pour le healthcheck. Un salon est gardé 60 jo
 Pour taper le nom d'un film au lieu de coller un lien `.m3u8`, le serveur interroge Naka (accord de leur équipe, à condition de ne jamais surcharger leur site). Leur API est derrière Cloudflare, qui ne laisse passer qu'un vrai navigateur : `naka-bridge` garde un Chromium avec fenêtre (sous Xvfb) ouvert sur naka.cx et n'accepte que trois appels (recherche, saison, sources de lecture), au plus 20 par minute.
 
 1. Nouvelle ressource → ce dépôt → **Dockerfile** `apps/naka-bridge/Dockerfile`, port `3000`, **sans domaine**, alias réseau `naka-bridge`.
-2. Variables : `NAKA_TOKEN` (le `oat_…` de `nakastream-auth` dans le Local Storage de naka.cx), `NAKA_PROFILE` (l'id de `nakastream-profile`), `BRIDGE_SECRET` (`openssl rand -base64 32`). Changer de compte Naka = changer ces deux valeurs et redémarrer.
+2. Variables (onglet **Environment Variables** de l'app `naka-bridge`, section **Production**, pas « Preview Deployments ») :
+   - `BRIDGE_SECRET` (`openssl rand -base64 32`).
+   - **Connexion automatique (conseillée)** : `NAKA_EMAIL` et `NAKA_PASSWORD`, ceux du compte Naka (un compte gratuit suffit). Le bridge se connecte seul au démarrage, garde le jeton en mémoire et se reconnecte quand Naka le refuse (401), puis rejoue la requête une fois. Une seule connexion à la fois ; après un refus, pas de nouvel essai avant 10 minutes (le compte n'est jamais bloqué). Les logs ne montrent que « Naka: connecté » ou « Naka: connexion refusée (statut) ». `NAKA_PROFILE` (facultatif) choisit le profil, sinon le premier profil sans verrou du compte.
+   - **Ou à la main** : `NAKA_TOKEN` (le `oat_…` de `nakastream-auth` dans le Local Storage de naka.cx) et `NAKA_PROFILE` (l'id de `nakastream-profile`). Avec email et mot de passe en plus, ce jeton sert tant qu'il marche, puis la connexion automatique prend le relais.
+   - Changer de compte Naka = changer ces valeurs et redémarrer.
 3. Sur l'appli Annamour : `NAKA_BRIDGE_URL=http://naka-bridge:3000` et `NAKA_BRIDGE_SECRET` = le même secret.
