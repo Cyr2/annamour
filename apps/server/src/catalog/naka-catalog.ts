@@ -224,9 +224,12 @@ export class NakaCatalog implements Catalog {
     let answer: BridgeAnswer;
     try {
       answer = await this.fetch(apiPath);
-    } catch {
+    } catch (error) {
+      console.warn("Naka bridge unreachable:", error instanceof Error ? error.message : error);
       throw new CatalogUnreachableError();
     }
+    // The path only (its query is a title, never a token): enough to tell an expired token from a Naka outage.
+    if (answer.status !== 200) console.warn("Naka answered", answer.status, "to", apiPath.split("?")[0]);
     // Naka answers 400 « No sources found » for a title without a video yet, `mirror_pending` while putting one back.
     if (answer.status === 400 || answer.status === 404 || answer.body.includes("mirror_pending")) {
       throw new NoVideoError();
