@@ -32,6 +32,8 @@ export function catalogRoutes({ services }: RouteDeps) {
   const routes = new Hono<AppEnv>();
 
   routes.use("/api/catalog/*", requireAccount(accounts), async (c, next) => {
+    // A title's sheet reads TMDB (kept a while), never Naka: opening a few must not use up the searches.
+    if (c.req.path === CATALOG_API.details) return next();
     if (!limiter.tryAcquire(c.get("account").id, now())) {
       throw new TooManyAttemptsError("Beaucoup de recherches d'un coup : réessaie dans une minute.");
     }

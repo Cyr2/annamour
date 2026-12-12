@@ -269,6 +269,15 @@ describe("searching the catalog from the PWA", () => {
     expect(statuses.at(-1)).toBe(429);
   });
 
+  it("does not count the title sheets, which never ask Naka, against the searches", async () => {
+    const { app, signedIn } = setup({ "browse/search?q=dune": { data: [] } });
+    const { cookie } = await signedIn();
+    for (let i = 0; i < 40; i++) {
+      await app.request(`${CATALOG_API.details}?type=movie&title=Dune`, { headers: { cookie } });
+    }
+    expect((await app.request(`${CATALOG_API.search}?q=dune`, { headers: { cookie } })).status).toBe(200);
+  });
+
   it("lists a season's episodes", async () => {
     const { app, signedIn } = setup({ "browse/91/season/2": { episodes: [{ episodeNumber: 1 }] } });
     const { cookie } = await signedIn();
